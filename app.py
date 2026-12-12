@@ -1,4 +1,4 @@
-# Offline AI Voice Assistant (Optimized for Speed on AMD + Windows)
+# Offline AI Voice Assistant
 # Uses LM Studio (OpenAI-compatible API), Vosk STT, Piper/pyttsx3 TTS
 # Non-streaming, short context, low tokens, GPU offload assumed via LM Studio
 
@@ -8,13 +8,12 @@ import sounddevice as sd
 import vosk
 import requests
 import pyttsx3
+from llm.ollama_llm import ask_ollama
 
-# =========================
-# CONFIG (SPEED-CRITICAL)
-# =========================
-LM_STUDIO_API = "http://localhost:1234/v1/chat/completions"
-MODEL_NAME = "phi-2"          # Fast model
-MAX_TOKENS = 120               # Hard limit
+
+LM_STUDIO_API = "http://127.0.0.1:8000/assistant/chat"
+MODEL_NAME = "mistral:instruct"          # Fast model
+MAX_TOKENS = 12000              # Hard limit
 TEMPERATURE = 0.7
 TOP_P = 0.9
 CONTEXT_SYSTEM_PROMPT = (
@@ -25,9 +24,6 @@ CONTEXT_SYSTEM_PROMPT = (
 SAMPLE_RATE = 16000
 VOSK_MODEL_PATH = "models/vosk-model-small-en-us"
 
-# =========================
-# TEXT TO SPEECH (FAST)
-# =========================
 engine = pyttsx3.init()
 engine.setProperty('rate', 180)
 engine.setProperty('volume', 1.0)
@@ -35,10 +31,7 @@ engine.setProperty('volume', 1.0)
 def speak(text: str):
     engine.say(text)
     engine.runAndWait()
-
-# =========================
-# SPEECH TO TEXT (VOSK)
-# =========================
+#vosk
 model = vosk.Model(VOSK_MODEL_PATH)
 q = queue.Queue()
 
@@ -63,37 +56,33 @@ def listen_once():
                 if text:
                     return text
 
-# =========================
-# LLM CALL (NON-STREAMING)
-# =========================
+# import requests
 
-import requests
+# OLLAMA_URL = "http://127.0.0.1:8000/assistant/chat?text="
+# MODEL = "mistral"   # or phi, tinyllama, whatever you already pulled
 
-OLLAMA_URL = "http://localhost:11434/api/generate"
-MODEL = "mistral"   # or phi, tinyllama, whatever you already pulled
+# def ask_llm(prompt):
+#     payload = {
+#         "model": MODEL,
+#         "prompt": prompt,
+#         "stream": False,
+#         "options": {
+#             "num_ctx": 2048,
+#             "num_predict": 200,
+#             "temperature": 0.7,
+#             "top_p": 0.9
+#         }
+#     }
 
-def ask_llm(prompt):
-    payload = {
-        "model": MODEL,
-        "prompt": prompt,
-        "stream": False,
-        "options": {
-            "num_ctx": 2048,
-            "num_predict": 200,
-            "temperature": 0.7,
-            "top_p": 0.9
-        }
-    }
+#     r = requests.post(OLLAMA_URL, json=payload, timeout=120)
+#     r.raise_for_status()
+#     return r.json()["response"]
 
-    r = requests.post(OLLAMA_URL, json=payload, timeout=120)
-    r.raise_for_status()
-    return r.json()["response"]
+#     response = requests.post(LM_STUDIO_API, json=payload, timeout=120)
+#     response.raise_for_status()
+#     data = response.json()                                              
 
-    response = requests.post(LM_STUDIO_API, json=payload, timeout=120)
-    response.raise_for_status()
-    data = response.json()                                              
-
-    return data["choices"][0]["message"]["content"].strip()
+#     return data["choices"][0]["message"]["content"].strip()
 
 # =========================
 # MAIN LOOP
@@ -101,18 +90,47 @@ def ask_llm(prompt):
 
 def main():
     print("Offline AI Assistant ready (fast mode)")
+
     while True:
-        user_text = listen_once()
-        print("You:", user_text)
+        print("\nChoose input method: (0) Voice (1) Text")
+        inp = input().strip()
 
-        if user_text.lower() in {"exit", "quit", "stop"}:
-            speak("Goodbye")
-            break
+        if inp == "0":
+            print("Voice mode activated. Say 'exit' to quit completely.")
 
-        answer = ask_llm(user_text)
-        print("AI:", answer)
-        speak(answer)
+            while True:
+                user_text = listen_once()
+                print("You (voice):", user_text)
+                if user_text.lower()=="exit ip ":
+                    break   # Go back to voice/text selection
 
+                if user_text.lower() == "exit" or user_text.lower() in {"quit", "stop"}:
+                    speak("Goodbye")
+                    return   # FULL EXIT
+
+                answer = ask_ollama(user_text)
+                print("AI:", answer)
+                speak(answer)
+
+        # -------- TEXT MODE --------
+        elif inp == "1":
+            print("Text mode activated. Type 'exit' to change mode. Type 'quit' or 'stop' to quit.")
+
+            while True:
+                user_text = input("You: ").strip()
+
+                if user_text.lower() == "exit":
+                    break   # Go back to voice/text selection
+
+                if user_text.lower() in {"quit", "stop"}:
+                    speak("Goodbye")
+                    return   # FULL EXIT
+
+                answer = ask_ollama(user_text)
+                print("AI:", answer)
+
+        else:
+            print("Invalid choice. Enter 0 or 1.")
 
 if __name__ == "__main__":
     main()
