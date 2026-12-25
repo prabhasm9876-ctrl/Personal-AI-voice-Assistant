@@ -24,7 +24,7 @@ wheels/
 .installed.cfg
 *.egg
 
-# Virtual Environment & Local Models
+# Local Models & Generated Index Data
 models/*
 !models/.gitkeep
 file_index.pkl

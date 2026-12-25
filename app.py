@@ -1,50 +1,54 @@
-# Offline AI Voice Assistant
-# Uses LM Studio (OpenAI-compatible API), Vosk STT, Piper/pyttsx3 TTS
-# Non-streaming, short context, low tokens, GPU offload assumed via LM Studio
+# Offline AI Voice & Text Assistant (CLI)
+# Uses Ollama (local REST API), Vosk STT (offline), and pyttsx3 TTS.
 
 import json
+import os
 import queue
+import sys
+
+import pyttsx3
 import sounddevice as sd
 import vosk
-import requests
-import pyttsx3
-from llm.ollama_llm import ask_ollama
 
-
-LM_STUDIO_API = "http://127.0.0.1:8000/assistant/chat"
-MODEL_NAME = "mistral:instruct"          # Fast model
-MAX_TOKENS = 12000              # Hard limit
-TEMPERATURE = 0.7
-TOP_P = 0.9
-CONTEXT_SYSTEM_PROMPT = (
-    "You are a fast offline assistant. "
-    "Answer briefly in at most 4 sentences."
-)
+from llm.ollama_llm import DEFAULT_MODEL, ask_ollama
 
 SAMPLE_RATE = 16000
-VOSK_MODEL_PATH = "models/vosk-model-small-en-us"
+VOSK_MODEL_PATH = os.getenv("VOSK_MODEL_PATH", "models/vosk-model-small-en-us")
 
 engine = pyttsx3.init()
-engine.setProperty('rate', 180)
-engine.setProperty('volume', 1.0)
+engine.setProperty("rate", 180)
+engine.setProperty("volume", 1.0)
 
-def speak(text: str):
+q: "queue.Queue[bytes]" = queue.Queue()
+
+
+def speak(text: str) -> None:
     engine.say(text)
     engine.runAndWait()
-#vosk
-model = vosk.Model(VOSK_MODEL_PATH)
-q = queue.Queue()
 
-def audio_callback(indata, frames, time, status):
+
+def audio_callback(indata, frames, time, status) -> None:
     q.put(bytes(indata))
 
-def listen_once():
+
+def load_vosk_model() -> vosk.Model:
+    if not os.path.exists(VOSK_MODEL_PATH):
+        print(
+            f"ERROR: Vosk model not found at '{VOSK_MODEL_PATH}'.\n"
+            "Download 'vosk-model-small-en-us-0.15' from https://alphacephei.com/vosk/models "
+            "and extract it to 'models/vosk-model-small-en-us'."
+        )
+        sys.exit(1)
+    return vosk.Model(VOSK_MODEL_PATH)
+
+
+def listen_once(model: vosk.Model) -> str:
     with sd.RawInputStream(
         samplerate=SAMPLE_RATE,
         blocksize=8000,
-        dtype='int16',
+        dtype="int16",
         channels=1,
-        callback=audio_callback
+        callback=audio_callback,
     ):
         recognizer = vosk.KaldiRecognizer(model, SAMPLE_RATE)
         print("Listening... Speak now")
@@ -56,81 +60,56 @@ def listen_once():
                 if text:
                     return text
 
-# import requests
 
-# OLLAMA_URL = "http://127.0.0.1:8000/assistant/chat?text="
-# MODEL = "mistral"   # or phi, tinyllama, whatever you already pulled
-
-# def ask_llm(prompt):
-#     payload = {
-#         "model": MODEL,
-#         "prompt": prompt,
-#         "stream": False,
-#         "options": {
-#             "num_ctx": 2048,
-#             "num_predict": 200,
-#             "temperature": 0.7,
-#             "top_p": 0.9
-#         }
-#     }
-
-#     r = requests.post(OLLAMA_URL, json=payload, timeout=120)
-#     r.raise_for_status()
-#     return r.json()["response"]
-
-#     response = requests.post(LM_STUDIO_API, json=payload, timeout=120)
-#     response.raise_for_status()
-#     data = response.json()                                              
-
-#     return data["choices"][0]["message"]["content"].strip()
-
-# =========================
-# MAIN LOOP
-# =========================
-
-def main():
-    print("Offline AI Assistant ready (fast mode)")
+def main() -> None:
+    print(f"Offline AI Assistant ready (model: {DEFAULT_MODEL})")
+    vosk_model = None
 
     while True:
-        print("\nChoose input method: (0) Voice (1) Text")
-        inp = input().strip()
+        print("\nChoose input method: (0) Voice (1) Text (q) Quit")
+        inp = input().strip().lower()
+
+        if inp == "q":
+            print("Goodbye.")
+            return
 
         if inp == "0":
-            print("Voice mode activated. Say 'exit' to quit completely.")
+            if vosk_model is None:
+                vosk_model = load_vosk_model()
+            print("Voice mode activated. Say 'back' to switch mode, or 'exit'/'quit'/'stop' to quit.")
 
             while True:
-                user_text = listen_once()
+                user_text = listen_once(vosk_model)
                 print("You (voice):", user_text)
-                if user_text.lower()=="exit ip ":
-                    break   # Go back to voice/text selection
-
-                if user_text.lower() == "exit" or user_text.lower() in {"quit", "stop"}:
+                lower = user_text.lower()
+                if lower == "back":
+                    break
+                if lower in {"exit", "quit", "stop"}:
                     speak("Goodbye")
-                    return   # FULL EXIT
+                    return
 
-                answer = ask_ollama(user_text)
+                answer = ask_ollama(user_text, model_name=DEFAULT_MODEL)
                 print("AI:", answer)
                 speak(answer)
 
-        # -------- TEXT MODE --------
         elif inp == "1":
-            print("Text mode activated. Type 'exit' to change mode. Type 'quit' or 'stop' to quit.")
+            print("Text mode activated. Type 'exit' to change mode, or 'quit'/'stop' to quit.")
 
             while True:
                 user_text = input("You: ").strip()
-
-                if user_text.lower() == "exit":
-                    break   # Go back to voice/text selection
-
-                if user_text.lower() in {"quit", "stop"}:
+                lower = user_text.lower()
+                if lower == "exit":
+                    break
+                if lower in {"quit", "stop"}:
                     speak("Goodbye")
-                    return   # FULL EXIT
+                    return
 
-                answer = ask_ollama(user_text)
+                answer = ask_ollama(user_text, model_name=DEFAULT_MODEL)
                 print("AI:", answer)
 
         else:
-            print("Invalid choice. Enter 0 or 1.")
+            print("Invalid choice. Enter 0, 1, or q.")
+
 
 if __name__ == "__main__":
     main()

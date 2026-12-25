@@ -1,0 +1,192 @@
+# Offline AI Assistant Platform
+
+A single-machine, privacy-focused artificial intelligence platform designed to run local Large Language Models (LLMs) and voice processing entirely offline without cloud dependencies.
+
+---
+
+## Overview
+
+The Offline AI Assistant Platform provides a complete web interface and backend API for interacting with locally hosted open-source AI models. Built on top of Ollama, FastAPI, and React, the system processes all data locally on port 127.0.0.1, ensuring zero data leakage and full offline functionality.
+
+---
+
+## Core Features
+
+- **Local Execution & Privacy**: Operates entirely offline using local Ollama instances. No data is sent to external servers or cloud APIs.
+- **Dynamic Model Management**: Automatically detects installed local GGUF models and supports on-demand memory preloading directly from the user interface.
+- **Inference Telemetry**: Displays real-time generation latency (in milliseconds), system health indicators, and model status metrics.
+- **Multimodal Voice Suite**: Includes Speech-to-Text (STT) voice dictation via browser Web Speech API / Vosk, and Text-to-Speech (TTS) audio playback.
+- **Code Workbench**: Displays generated code with syntax highlighting, line numbers, language labels, and a single-click copy utility.
+- **Session Isolation**: Supports multi-thread conversation management with local storage persistence and JSON export options.
+- **Configurable Inference Parameters**: Allows customization of system prompts, temperature settings (0.0 to 1.0), and custom backend API URLs.
+
+---
+
+## Architecture Overview
+
+```
++-----------------------------------------------------------+
+|                  React 19 + Vite Frontend                 |
+|       (Web Interface, Telemetry, Voice STT/TTS)           |
++-----------------------------+-----------------------------+
+                              |
+                              | HTTP REST (Port 8000)
+                              v
++-----------------------------------------------------------+
+|                   FastAPI Backend Engine                  |
+|     (api/server.py - Manages Chat & Health Endpoints)      |
++-----------------------------+-----------------------------+
+                              |
+                              | HTTP REST (Port 11434)
+                              v
++-----------------------------------------------------------+
+|                  Ollama LLM Execution Engine              |
+|        (Hosts models such as Mistral, LLaMA3, Qwen)       |
++-----------------------------------------------------------+
+```
+
+---
+
+## Technical Stack
+
+- **Frontend**: React 19, Vite, Vanilla CSS / Tailwind CSS, Lucide React
+- **Backend**: Python 3.10+, FastAPI, Uvicorn, Pydantic, Requests
+- **Inference Runtime**: Ollama (REST API)
+- **Voice Stack**: Vosk STT, Pyttsx3 TTS, Web Speech API
+
+---
+
+## API Reference
+
+| Endpoint | Method | Description |
+| :--- | :--- | :--- |
+| `/assistant/chat` | `POST` | Processes prompt requests with specified model name, system prompt, and temperature. Returns response text and latency measurements. |
+| `/assistant/models` | `GET` | Returns a list of all currently installed Ollama models and their memory sizes. |
+| `/assistant/activate` | `POST` | Preloads a specified model into system memory (RAM/VRAM) to reduce initial generation latency. |
+| `/health` | `GET` | Returns the operating status of the FastAPI server and the connected Ollama service. |
+
+---
+
+## Getting Started
+
+Follow these step-by-step instructions to set up and run the application on your computer.
+
+### Step 1: Install Prerequisites
+
+Ensure the following software packages are installed on your system:
+
+1. **Python 3.10 or higher**: Download from [python.org](https://www.python.org/)
+2. **Node.js 18 or higher**: Download from [nodejs.org](https://nodejs.org/)
+3. **Ollama**: Download and install from [ollama.com](https://ollama.com/)
+
+---
+
+### Step 2: Download a Local Model
+
+Open your terminal or command prompt and verify that Ollama is running. Then download at least one model:
+
+```bash
+# Start the Ollama background service
+ollama serve
+
+# Download the recommended general assistant model
+ollama pull mistral:instruct
+
+# (Optional) Download a coding-optimized model
+ollama pull qwen2.5-coder:3b
+```
+
+---
+
+### Step 3: Start the Backend Server
+
+1. Open a terminal in the root folder of the project (`offline-ai-agent`).
+2. Install the required Python packages:
+
+```bash
+pip install fastapi uvicorn requests pydantic
+```
+
+3. Launch the FastAPI server:
+
+```bash
+python -m uvicorn api.server:app --reload --port 8000
+```
+
+The backend API will start at `http://127.0.0.1:8000`. You can test the API interactive documentation at `http://127.0.0.1:8000/docs`.
+
+---
+
+### Step 4: Start the Web Frontend
+
+1. Open a second terminal window.
+2. Navigate to the `frontend` folder:
+
+```bash
+cd frontend
+```
+
+3. Install the frontend dependencies:
+
+```bash
+npm install
+```
+
+4. Start the development server:
+
+```bash
+npm run dev
+```
+
+5. Open your web browser and navigate to the address displayed in the terminal (default is `http://localhost:5173`).
+
+---
+
+### Step 5: (Optional) Run Terminal Voice Assistant
+
+If you want to use the offline voice command interface in the terminal:
+
+1. Install additional audio libraries:
+
+```bash
+pip install sounddevice vosk pyttsx3 requests
+```
+
+2. Run the main assistant script:
+
+```bash
+python app.py
+```
+
+---
+
+## Directory Structure
+
+```
+offline-ai-agent/
+├── api/
+│   └── server.py          # FastAPI application entry point and routes
+├── app.py                 # Terminal-based voice and text assistant script
+├── app_core.py            # Prompt formatting and core invocation logic
+├── llm/
+│   └── ollama_llm.py      # Ollama API client implementation
+├── voice/                 # Speech-to-Text and Text-to-Speech scripts
+│   ├── stt.py
+│   ├── tts.py
+│   └── assist.py
+├── frontend/              # Web application built with React and Vite
+│   ├── src/
+│   │   ├── components/    # User interface components
+│   │   ├── App.jsx        # Main application state and session routing
+│   │   └── main.jsx
+│   ├── package.json
+│   └── vite.config.js
+├── README.md              # Project documentation
+└── PROJECT_DESCRIPTION.md # Detailed architectural specification
+```
+
+---
+
+## License
+
+This project is open-source and available under the MIT License.
